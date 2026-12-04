@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ODD 出图 · Studio</title>
+<title>Studio</title>
+<link rel="icon" type="image/png" href="/static/favicon.png">
 <style>
 :root{
   --bg:#06070d;
@@ -97,19 +98,17 @@ header{
   border:1px solid var(--line);
   box-shadow:0 10px 32px rgba(0,0,0,.38), inset 0 1px 0 rgba(255,255,255,.1);
 }
-.brand{display:flex;align-items:center;gap:10px}
-.brand-mark{
-  width:30px;height:30px;border-radius:10px;
-  background:var(--grad);
-  display:grid;place-items:center;
-  font-weight:900;font-size:15px;color:#fff;
-  box-shadow:0 0 22px rgba(168,85,247,.55), inset 0 1px 1px rgba(255,255,255,.45);
-  position:relative;
+.brand{display:flex;align-items:center;gap:9px;height:100%}
+.brand-logo{
+  width:46px;height:46px;object-fit:contain;display:block;flex:0 0 auto;
+  align-self:flex-end;margin-bottom:2px;
+  filter:drop-shadow(0 2px 10px rgba(168,85,247,.52));
+  transition:transform .22s var(--ease), filter .22s var(--ease);
+  cursor:pointer;
 }
-header h1{
-  font-size:16.5px;margin:0;font-weight:800;letter-spacing:.6px;
-  background:linear-gradient(90deg, #ffffff 0%, #c4b5fd 50%, #67e8f9 100%);
-  -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+.brand-logo:hover{
+  transform:translateY(-2px) rotate(-4deg) scale(1.07);
+  filter:drop-shadow(0 4px 16px rgba(236,72,153,.68));
 }
 .brand-sub{
   font-size:9.5px;font-weight:700;color:#c4b5fd;
@@ -293,7 +292,7 @@ button:hover{
   transform:translateY(-1px);
 }
 button:active{transform:translateY(0) scale(.985)}
-button.btn-sm{width:auto;height:31px;padding:0 12px;font-size:12px;border-radius:99px}
+button.btn-sm{width:auto;flex:0 0 auto;white-space:nowrap;height:31px;padding:0 11px;font-size:11.5px;border-radius:99px}
 button.btn-ghost{background:rgba(255,255,255,.03);border-color:var(--line);color:var(--tx2)}
 button.btn-ghost:hover{background:rgba(255,255,255,.09);color:#fff}
 
@@ -529,7 +528,9 @@ button.sens-toggle:hover{border-color:var(--warn);background:rgba(251,191,36,.15
 }
 
 .prompt-grid{display:grid;grid-template-columns:1fr;gap:10px}
-.prompt-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px}
+.prompt-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;flex-wrap:wrap}
+.prompt-bar .row{flex-wrap:wrap;gap:6px}
+.prompt-bar > .hint{white-space:nowrap;margin-left:auto}
 .char-cnt{font-size:11px;color:var(--cyan);font-family:ui-monospace,Consolas,monospace;font-weight:600}
 
 /* 双人分区域独立提示词 */
@@ -664,7 +665,7 @@ button.sens-toggle:hover{border-color:var(--warn);background:rgba(251,191,36,.15
 .img-actions{position:absolute;top:9px;right:9px;display:flex;gap:6px;opacity:0;transition:.18s}
 .img-wrap:hover .img-actions{opacity:1}
 .img-act-btn{
-  width:auto;height:30px;padding:0 11px;font-size:11.5px;font-weight:600;border-radius:99px;
+  width:auto;flex:0 0 auto;white-space:nowrap;height:30px;padding:0 11px;font-size:11.5px;font-weight:600;border-radius:99px;
   background:rgba(10,13,24,.82);backdrop-filter:blur(8px);
   border:1px solid rgba(255,255,255,.22);color:#fff;text-decoration:none;
   display:inline-flex;align-items:center;gap:4px;
@@ -899,7 +900,7 @@ details.sec-details .details-body{margin-top:10px}
   display:flex;flex-wrap:wrap;gap:5px;margin-top:7px;align-items:center;
 }
 .qt-btn{
-  width:auto;height:24px;padding:0 9px;border-radius:99px;
+  width:auto;flex:0 0 auto;white-space:nowrap;height:24px;padding:0 9px;border-radius:99px;
   font-size:10.5px;font-weight:600;
   background:rgba(255,255,255,.04);border:1px solid var(--line);color:var(--tx2);
 }
@@ -921,6 +922,72 @@ details.sec-details .details-body{margin-top:10px}
 .gemina-sig{
   font-size:10px;color:rgba(196,181,253,.55);letter-spacing:.8px;margin-top:10px;
 }
+
+/* ---------- 局部涂抹重绘弹窗 (Inpaint CropAndStitch + LanPaint) ---------- */
+.btn-inpaint{
+  background:linear-gradient(135deg, rgba(244,63,94,.22), rgba(168,85,247,.24));
+  border-color:rgba(244,114,182,.48);color:#fce7f3;
+}
+.btn-inpaint:hover{
+  background:linear-gradient(135deg, rgba(244,63,94,.42), rgba(168,85,247,.42));
+  border-color:#f43f5e;color:#fff;
+}
+.img-act-btn.btn-inp-act{
+  background:linear-gradient(135deg, rgba(244,63,94,.85), rgba(168,85,247,.88));
+  border-color:rgba(255,255,255,.35);color:#fff;cursor:pointer;font-weight:700;
+}
+.img-act-btn.btn-inp-act:hover{filter:brightness(1.12);transform:translateY(-1px)}
+#inpaintModal{
+  position:fixed;inset:0;z-index:118;
+  background:rgba(4,6,14,.86);backdrop-filter:blur(16px);
+  display:none;align-items:center;justify-content:center;padding:16px;
+}
+#inpaintModal.open{display:flex}
+.inp-dialog{
+  width:min(1120px, 96vw);height:min(840px, 94vh);
+  background:rgba(15,18,32,.96);backdrop-filter:blur(28px);
+  border:1px solid rgba(244,114,182,.32);border-radius:20px;
+  box-shadow:0 28px 80px rgba(0,0,0,.82), inset 0 1px 0 rgba(255,255,255,.12);
+  display:flex;flex-direction:column;overflow:hidden;
+}
+.inp-body{
+  display:grid;grid-template-columns:1fr 340px;gap:14px;
+  padding:14px;flex:1;min-height:0;overflow:hidden;
+}
+.inp-stage-col{display:flex;flex-direction:column;gap:8px;min-height:0;min-width:0}
+.inp-toolbar{
+  display:flex;align-items:center;gap:6px;flex-wrap:wrap;
+  padding:7px 10px;border-radius:12px;background:rgba(8,10,18,.68);border:1px solid var(--line);
+}
+.inp-tool-btn{
+  width:auto;flex:0 0 auto;white-space:nowrap;height:30px;padding:0 11px;border-radius:8px;font-size:11.5px;font-weight:600;
+  background:rgba(255,255,255,.05);border:1px solid var(--line);color:var(--tx2);
+}
+.inp-tool-btn.active{
+  background:linear-gradient(135deg, rgba(244,63,94,.35), rgba(168,85,247,.35));
+  border-color:#f472b6;color:#fff;
+}
+.inp-canvas-wrap{
+  flex:1;min-height:0;position:relative;border-radius:14px;overflow:hidden;
+  background:radial-gradient(circle at center, rgba(244,114,182,.07), transparent 70%), #070910;
+  border:1px solid rgba(255,255,255,.1);
+  display:flex;align-items:center;justify-content:center;user-select:none;
+}
+.inp-canvas-stack{position:relative;display:inline-block;line-height:0;box-shadow:0 14px 42px rgba(0,0,0,.7)}
+#inpImgCanvas{display:block;border-radius:6px;background:#0a0d16}
+#inpMaskCanvas{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair;opacity:.62;border-radius:6px;touch-action:none}
+.inp-empty-tip{
+  position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  color:var(--tx2);font-size:13px;gap:6px;cursor:pointer;text-align:center;
+}
+.inp-ctrl-col{
+  display:flex;flex-direction:column;gap:10px;overflow-y:auto;padding-right:2px;
+}
+.inp-card{
+  padding:11px 12px;border-radius:12px;background:rgba(8,10,18,.58);border:1px solid var(--line);
+  display:flex;flex-direction:column;gap:8px;
+}
+.inp-card-t{font-size:12px;font-weight:700;color:#fce7f3;display:flex;justify-content:space-between;align-items:center}
 
 /* ---------- 拖图反推弹窗 (WD14 Tagger) ---------- */
 .btn-tagger{
@@ -1032,8 +1099,7 @@ details.sec-details .details-body{margin-top:10px}
 
 <header>
   <div class="brand">
-    <div class="brand-mark">O</div>
-    <h1>ODD 出图</h1>
+    <img class="brand-logo" src="/static/logo.png" alt="Logo" title="喵~🐾">
     <span class="brand-sub">Studio</span>
   </div>
   <span id="status">检查中</span>
@@ -1181,12 +1247,13 @@ details.sec-details .details-body{margin-top:10px}
           </div>
           <div class="prompt-bar">
             <div class="row" style="gap:6px">
-              <button id="btnBuild" class="btn-sm">＋ 由已选素材组装</button>
+              <button id="btnBuild" class="btn-sm">＋ 组装素材</button>
               <button id="btnOpenTagger" type="button" class="btn-sm btn-tagger">🖼️ 拖图反推</button>
+              <button id="btnOpenInpaint" type="button" class="btn-sm btn-inpaint">🖌️ 涂抹重绘</button>
               <button id="btnCopyPos" type="button" class="btn-sm btn-ghost">📋 复制</button>
-              <button id="btnClearTags" class="btn-sm btn-ghost">清空正面</button>
+              <button id="btnClearTags" class="btn-sm btn-ghost">清空</button>
             </div>
-            <span class="hint">已选角色 LoRA 触发词将自动并入</span>
+            <span class="hint">已选角色 LoRA 触发词自动并入</span>
           </div>
         </div>
 
@@ -1378,12 +1445,22 @@ details.sec-details .details-body{margin-top:10px}
       </div>
       <div class="hires-box">
         <div class="check-row" style="justify-content:space-between">
+          <label style="color:var(--tx);font-weight:600"><input type="checkbox" id="srUpscaleOn"> 🔍 AI 动漫超分 (2K 无损底板)</label>
+          <span class="hint">修脸前先扩至 1.75× 杜绝缩回变糊</span>
+        </div>
+        <div class="pc-grid" id="srUpscaleFields" style="display:none;margin-top:8px">
+          <div class="field"><label>放大倍率 (1.5–2.0)</label><input id="srScale" type="number" step="0.05" min="1.2" max="2.5" value="1.75"></div>
+          <div class="field"><label>模型</label><input value="RealESRGAN_anime_6B" disabled></div>
+        </div>
+      </div>
+      <div class="hires-box">
+        <div class="check-row" style="justify-content:space-between">
           <label style="color:var(--tx);font-weight:600"><input type="checkbox" id="faceDetailOn"> ✨ 自动修脸 (FaceDetailer)</label>
           <span class="hint">全身 / 双人防糊脸</span>
         </div>
         <div class="pc-grid" id="faceDetailFields" style="display:none;margin-top:8px">
-          <div class="field"><label>修脸步数 (10–24)</label><input id="fdSteps" type="number" min="4" max="40" value="14"></div>
-          <div class="field"><label>重绘幅度 (0.3–0.5)</label><input id="fdDenoise" type="number" step="0.05" min="0.1" max="0.8" value="0.4"></div>
+          <div class="field"><label>修脸步数 (12–24)</label><input id="fdSteps" type="number" min="4" max="40" value="18"></div>
+          <div class="field"><label>重绘幅度 (Flow 推荐 0.45–0.52)</label><input id="fdDenoise" type="number" step="0.02" min="0.1" max="0.8" value="0.48"></div>
         </div>
       </div>
       <div class="hires-box">
@@ -1392,8 +1469,8 @@ details.sec-details .details-body{margin-top:10px}
           <span class="hint">YOLO 框手局部精修</span>
         </div>
         <div class="pc-grid" id="handDetailFields" style="display:none;margin-top:8px">
-          <div class="field"><label>修手步数 (10–24)</label><input id="hdSteps" type="number" min="4" max="40" value="14"></div>
-          <div class="field"><label>重绘幅度 (0.25–0.45)</label><input id="hdDenoise" type="number" step="0.05" min="0.1" max="0.7" value="0.35"></div>
+          <div class="field"><label>修手步数 (12–24)</label><input id="hdSteps" type="number" min="4" max="40" value="18"></div>
+          <div class="field"><label>重绘幅度 (Flow 推荐 0.48–0.55)</label><input id="hdDenoise" type="number" step="0.02" min="0.1" max="0.8" value="0.52"></div>
         </div>
       </div>
       <div class="hires-box">
@@ -1458,6 +1535,86 @@ details.sec-details .details-body{margin-top:10px}
       <div class="pm-foot-acts">
         <button type="button" class="btn-sm btn-stop" id="qmStopCur">⏹ 停止当前</button>
         <button type="button" class="btn-sm btn-ghost" id="qmClearPend">🗑 清空等待队列</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="inpaintModal">
+  <div class="inp-dialog">
+    <div class="pm-head">
+      <div class="pm-title-wrap">
+        <div class="pm-title">🖌️ 局部涂抹高清重绘工作台 <span class="badge hi">CropAndStitch 1024 + LanPaint</span></div>
+        <div class="pm-sub">用画笔涂抹崩坏的手部、五官或杂物（远处两只手会自动拆分为两个独立 1024 高清框分别精修，未涂抹区域 100% 原像素零损伤！）</div>
+      </div>
+      <button type="button" class="pm-close" id="inpClose" title="关闭 (Esc)">×</button>
+    </div>
+    <div class="inp-body">
+      <div class="inp-stage-col">
+        <div class="inp-toolbar">
+          <input type="file" id="inpFile" accept="image/*" style="display:none">
+          <button type="button" class="inp-tool-btn active" id="inpModeBrush">🖌️ 画笔</button>
+          <button type="button" class="inp-tool-btn" id="inpModeErase">🧽 橡皮擦</button>
+          <div style="display:flex;align-items:center;gap:6px;margin:0 6px;font-size:11.5px;color:var(--tx2)">
+            <span>笔刷</span>
+            <input type="range" id="inpBrushSize" min="8" max="180" step="2" value="48" style="width:96px;height:4px;padding:0;border:none;accent-color:#f43f5e">
+            <span id="inpBrushVal" style="font-family:monospace;color:#fda4af;min-width:34px">48px</span>
+          </div>
+          <button type="button" class="inp-tool-btn" id="inpUndo">↩ 撤销</button>
+          <button type="button" class="inp-tool-btn" id="inpClear">🗑 清空蒙版</button>
+          <button type="button" class="inp-tool-btn" id="inpPickFile" style="margin-left:auto">📂 换图 / 拖入图片</button>
+        </div>
+        <div class="inp-canvas-wrap" id="inpCanvasWrap">
+          <div class="inp-canvas-stack" id="inpStack" style="display:none">
+            <canvas id="inpImgCanvas"></canvas>
+            <canvas id="inpMaskCanvas"></canvas>
+          </div>
+          <div class="inp-empty-tip" id="inpEmptyTip">
+            <b style="font-size:28px">🖌️</b>
+            <div>点击选择本地图片、拖拽图片进来，或按 <b>Ctrl+V</b> 粘贴截图<br><span style="font-size:11.5px;color:var(--tx3)">也可以直接在右栏成图上点「🖌️ 局部重绘」一键载入</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="inp-ctrl-col">
+        <div class="inp-card">
+          <div class="inp-card-t"><span>⚙️ 局部重绘引擎</span><span class="hint">6GB 显存友好</span></div>
+          <select id="inpEngine">
+            <option value="diff">⚡ 差分扩散无痕修补（推荐 · 约22秒/处）</option>
+            <option value="lanpaint">🧠 LanPaint 思考式重画（彻底改手势 · 约55秒/处）</option>
+          </select>
+          <label class="check-row" style="font-size:11.5px;cursor:pointer">
+            <input type="checkbox" id="inpInheritMain" checked> 自动继承主界面底模、已挂 LoRA 与画风触发词
+          </label>
+        </div>
+        <div class="inp-card">
+          <div class="inp-card-t"><span>✍️ 涂抹区局部提示词</span><span class="hint">写你想让这块变成什么</span></div>
+          <textarea id="inpPrompt" rows="4" placeholder="例如：1girl, detailed hand, five slender fingers, natural finger joints, gripping ankle（留空则默认继承主界面正面词 + 五指精修词）"></textarea>
+          <div class="quick-tags" style="margin-top:2px">
+            <button type="button" class="qt-btn inp-qt" data-t="detailed hand, five slender fingers, natural finger joints, clean fingernails">+ 修五指自然手</button>
+            <button type="button" class="qt-btn inp-qt" data-t="hand gripping ankle, five slender fingers, thumb behind ankle, natural grip, white wrist cuffs">+ 握脚踝手势</button>
+            <button type="button" class="qt-btn inp-qt" data-t="hand pressing flat on stone ledge, five fingers resting on ledge, natural wrist, white wrist cuffs">+ 平撑台面手</button>
+            <button type="button" class="qt-btn inp-qt" data-t="close-up, detailed face, symmetrical sparkling eyes, crisp eyelashes, glossy lips">+ 精修五官眼神</button>
+          </div>
+          <div style="font-size:11px;color:var(--tx2);margin-top:2px">局部负面补充</div>
+          <input id="inpNeg" value="bad hands, malformed hands, mutated hands, extra fingers, fewer fingers, four fingers, six fingers, fused fingers, claw hand, deformed thumb">
+        </div>
+        <div class="inp-card">
+          <div class="inp-card-t"><span>🎚️ 裁剪与重绘强度</span></div>
+          <div class="pc-grid">
+            <div class="field"><label>重绘幅度 (0.45–0.95)</label><input id="inpDenoise" type="number" step="0.03" min="0.2" max="1.0" value="0.72"></div>
+            <div class="field"><label>采样步数 (16–30)</label><input id="inpSteps" type="number" min="8" max="50" value="22"></div>
+            <div class="field"><label>上下文扩边 (1.4–2.8)</label><input id="inpExtend" type="number" step="0.1" min="1.1" max="3.5" value="2.0"></div>
+            <div class="field"><label>边缘羽化像素</label><input id="inpBlend" type="number" step="4" min="8" max="96" value="32"></div>
+          </div>
+          <div class="hint" style="line-height:1.45">💡 <b>小贴士</b>：微修指节用 <b>0.58–0.68</b>；把错位手指彻底擦掉重画建议切 <b>LanPaint + 0.78–0.88</b>，涂抹时稍微盖过错位边缘一圈效果最好！</div>
+        </div>
+      </div>
+    </div>
+    <div class="pm-foot">
+      <div class="pm-foot-info" id="inpStatus">请载入图片并用粉红画笔涂抹需要重绘的局部区域（支持滚轮调笔刷粗细）</div>
+      <div class="pm-foot-acts">
+        <button type="button" class="btn-sm btn-ghost" id="inpCancel">取消</button>
+        <button type="button" class="pm-pick-btn" id="inpSubmit">✦ 开始局部高清重绘</button>
       </div>
     </div>
   </div>
@@ -2460,7 +2617,7 @@ function applyComboResultToUI(r, customMsg=''){
     state.picked.poses[r.pose.id] = {
       id: r.pose.id, name: r.pose.name || r.pose.id,
       cat: r.pose.cat || '', system: r.pose.system || '',
-      tags: '', angles: [{id: r.pose.id, angle: r.pose.angle || '', thumb: r.pose.thumb, img: r.pose.img || ''}]
+      tags: r.pose.tags || '', angles: [{id: r.pose.id, angle: r.pose.angle || '', thumb: r.pose.thumb, img: r.pose.img || ''}]
     };
   }
   renderCat('poses');
@@ -2647,9 +2804,12 @@ $('#btnCombo').onclick = doCombo;
 
 /* ---------- 画廊渲染与会话历史 ---------- */
 function renderGalleryImage(url, filename){
+  const safeUrl = String(url||'').replace(/'/g, "\\'");
+  const safeFn = String(filename||'anima.png').replace(/'/g, "\\'");
   $('#gallery').innerHTML = `<div class="img-wrap">
-    <img src="${url}" alt="${filename||'生成结果'}" onclick="openLightbox('${url}')">
+    <img src="${url}" alt="${filename||'生成结果'}" onclick="openLightbox('${safeUrl}')">
     <div class="img-actions">
+      <button type="button" class="img-act-btn btn-inp-act" onclick="openInpaintFromUrl('${safeUrl}','${safeFn}')">🖌️ 局部重绘</button>
       <a class="img-act-btn" href="${url}" target="_blank">↗ 原图</a>
       <a class="img-act-btn" href="${url}" download="${filename||'anima.png'}">⬇ 保存</a>
     </div>
@@ -2734,7 +2894,27 @@ function applyWorkflow(id, silent){
   state.active = [...keptChars, ...wfLoras.filter(x=>!seen.has(x.file))];
   renderActive(); renderLoraLib();
 
-  // 同步二段高清参数
+  // 同步超分 / 自动修脸 / 自动修手 / 二段高清参数
+  const sr = wf.sr_upscale || {};
+  if($('#srUpscaleOn')){
+    $('#srUpscaleOn').checked = !!sr.enabled;
+    $('#srUpscaleFields').style.display = sr.enabled ? 'grid' : 'none';
+    if(sr.scale) $('#srScale').value = sr.scale;
+  }
+  const fd = wf.face_detailer || {};
+  if($('#faceDetailOn')){
+    $('#faceDetailOn').checked = !!fd.enabled;
+    $('#faceDetailFields').style.display = fd.enabled ? 'grid' : 'none';
+    if(fd.steps) $('#fdSteps').value = fd.steps;
+    if(fd.denoise) $('#fdDenoise').value = fd.denoise;
+  }
+  const hd = wf.hand_detailer || {};
+  if($('#handDetailOn')){
+    $('#handDetailOn').checked = !!hd.enabled;
+    $('#handDetailFields').style.display = hd.enabled ? 'grid' : 'none';
+    if(hd.steps) $('#hdSteps').value = hd.steps;
+    if(hd.denoise) $('#hdDenoise').value = hd.denoise;
+  }
   const h = wf.hires || {};
   $('#hiresOn').checked = !!h.enabled;
   $('#hiresFields').style.display = h.enabled ? 'grid' : 'none';
@@ -2771,6 +2951,11 @@ $('#btnRunWf').onclick = ()=>{
 $('#hiresOn').onchange = e=>{
   $('#hiresFields').style.display = e.target.checked ? 'grid' : 'none';
 };
+if($('#srUpscaleOn')){
+  $('#srUpscaleOn').onchange = e=>{
+    $('#srUpscaleFields').style.display = e.target.checked ? 'grid' : 'none';
+  };
+}
 if($('#faceDetailOn')){
   $('#faceDetailOn').onchange = e=>{
     $('#faceDetailFields').style.display = e.target.checked ? 'grid' : 'none';
@@ -2817,6 +3002,10 @@ $('#btnGen').onclick=async()=>{
         strength: +$('#pcStrength').value || 0.85,
         end_percent: +$('#pcEnd').value || 0.85
       } : {enabled: false},
+      sr_upscale: $('#srUpscaleOn')?.checked ? {
+        enabled: true,
+        scale: +$('#srScale').value || 1.75
+      } : {enabled: false},
       hires: hiresOn ? {
         enabled: true,
         scale: +$('#hiresScale').value || 1.5,
@@ -2827,14 +3016,14 @@ $('#btnGen').onclick=async()=>{
       } : {enabled: false},
       face_detailer: $('#faceDetailOn')?.checked ? {
         enabled: true,
-        steps: +$('#fdSteps').value || 14,
-        denoise: +$('#fdDenoise').value || 0.4,
+        steps: +$('#fdSteps').value || 18,
+        denoise: +$('#fdDenoise').value || 0.48,
         model_name: 'bbox/face_yolov8m.pt'
       } : {enabled: false},
       hand_detailer: $('#handDetailOn')?.checked ? {
         enabled: true,
-        steps: +$('#hdSteps').value || 14,
-        denoise: +$('#hdDenoise').value || 0.35,
+        steps: +$('#hdSteps').value || 18,
+        denoise: +$('#hdDenoise').value || 0.52,
         model_name: 'bbox/hand_yolov8s.pt'
       } : {enabled: false}
     };
@@ -2951,6 +3140,252 @@ $('#showIsolated').onchange=e=>{ state.showIsolated=e.target.checked; renderLora
 $('#btnReindex').onclick=async()=>{
   const r=await api('/api/reindex');
   if(r.ok){ toast('索引重建完成: '+r.count+' 个'); boot(); } else toast('失败: '+r.error);
+};
+
+/* ---------- 局部涂抹高清重绘工作台 (CropAndStitch + LanPaint) ---------- */
+const inpState = {
+  natW: 0, natH: 0, imageDataUrl: '', imageUrl: '',
+  mode: 'brush', brushSize: 48, drawing: false, lastX: 0, lastY: 0,
+  undoStack: []
+};
+function openInpaintModal(){
+  $('#inpaintModal').classList.add('open');
+  if(!inpState.natW && state.historyImgs.length){
+    openInpaintFromUrl(state.historyImgs[0].url, state.historyImgs[0].filename);
+  } else {
+    requestAnimationFrame(fitInpaintCanvasDisplay);
+  }
+}
+function closeInpaintModal(){ $('#inpaintModal').classList.remove('open'); }
+$('#btnOpenInpaint').onclick = openInpaintModal;
+$('#inpClose').onclick = closeInpaintModal;
+$('#inpCancel').onclick = closeInpaintModal;
+$('#inpaintModal').onclick = e=>{ if(e.target === $('#inpaintModal')) closeInpaintModal(); };
+
+function fitInpaintCanvasDisplay(){
+  if(!inpState.natW || !inpState.natH) return;
+  const wrap = $('#inpCanvasWrap');
+  const cw = Math.max(240, wrap.clientWidth - 20);
+  const ch = Math.max(240, wrap.clientHeight - 20);
+  const scale = Math.min(cw / inpState.natW, ch / inpState.natH, 1);
+  const dw = Math.round(inpState.natW * scale);
+  const dh = Math.round(inpState.natH * scale);
+  const ic = $('#inpImgCanvas'), mc = $('#inpMaskCanvas');
+  ic.style.width = dw + 'px'; ic.style.height = dh + 'px';
+  mc.style.width = dw + 'px'; mc.style.height = dh + 'px';
+}
+window.addEventListener('resize', ()=>{ if($('#inpaintModal').classList.contains('open')) fitInpaintCanvasDisplay(); });
+
+function mountInpaintImage(imgObj, srcDataUrl='', srcUrl='', label=''){
+  inpState.natW = imgObj.naturalWidth || imgObj.width;
+  inpState.natH = imgObj.naturalHeight || imgObj.height;
+  inpState.imageDataUrl = srcDataUrl;
+  inpState.imageUrl = srcUrl;
+  inpState.undoStack = [];
+  const ic = $('#inpImgCanvas'), mc = $('#inpMaskCanvas');
+  ic.width = inpState.natW; ic.height = inpState.natH;
+  mc.width = inpState.natW; mc.height = inpState.natH;
+  ic.getContext('2d').drawImage(imgObj, 0, 0);
+  mc.getContext('2d').clearRect(0, 0, inpState.natW, inpState.natH);
+  $('#inpEmptyTip').style.display = 'none';
+  $('#inpStack').style.display = 'inline-block';
+  fitInpaintCanvasDisplay();
+  $('#inpStatus').textContent = `已载入 ${label||'图像'} (${inpState.natW}×${inpState.natH}) · 请涂抹需要重绘的区域`;
+}
+
+window.openInpaintFromUrl = function(url, fn){
+  $('#inpaintModal').classList.add('open');
+  $('#inpStatus').innerHTML = '<span class="spinner"></span> 正在载入高清原图…';
+  const im = new Image();
+  im.crossOrigin = 'anonymous';
+  im.onload = ()=>mountInpaintImage(im, '', url, fn || '当前成图');
+  im.onerror = ()=>toast('载入原图失败');
+  im.src = url;
+};
+
+function loadInpaintFile(file){
+  if(!file || !file.type.startsWith('image/')){ toast('请选择图片文件'); return; }
+  const reader = new FileReader();
+  reader.onload = ()=>{
+    const im = new Image();
+    im.onload = ()=>mountInpaintImage(im, reader.result, '', file.name);
+    im.src = reader.result;
+  };
+  reader.readAsDataURL(file);
+}
+$('#inpPickFile').onclick = ()=>$('#inpFile').click();
+$('#inpEmptyTip').onclick = ()=>$('#inpFile').click();
+$('#inpFile').onchange = e=>{ if(e.target.files?.[0]) loadInpaintFile(e.target.files[0]); };
+['dragenter','dragover'].forEach(ev=>{
+  $('#inpCanvasWrap').addEventListener(ev, e=>{ e.preventDefault(); e.stopPropagation(); });
+});
+$('#inpCanvasWrap').addEventListener('drop', e=>{
+  e.preventDefault(); e.stopPropagation();
+  const f = e.dataTransfer?.files?.[0];
+  if(f) loadInpaintFile(f);
+});
+document.addEventListener('paste', e=>{
+  if(!$('#inpaintModal').classList.contains('open')) return;
+  if(['INPUT','TEXTAREA'].includes(document.activeElement?.tagName)) return;
+  for(const it of (e.clipboardData?.items || [])){
+    if(it.type && it.type.startsWith('image/')){
+      const f = it.getAsFile();
+      if(f){ loadInpaintFile(f); break; }
+    }
+  }
+});
+
+function setInpMode(m){
+  inpState.mode = m;
+  $('#inpModeBrush').classList.toggle('active', m==='brush');
+  $('#inpModeErase').classList.toggle('active', m==='erase');
+}
+$('#inpModeBrush').onclick = ()=>setInpMode('brush');
+$('#inpModeErase').onclick = ()=>setInpMode('erase');
+$('#inpBrushSize').oninput = e=>{
+  inpState.brushSize = +e.target.value;
+  $('#inpBrushVal').textContent = inpState.brushSize + 'px';
+};
+$('#inpCanvasWrap').addEventListener('wheel', e=>{
+  if(!inpState.natW) return;
+  e.preventDefault();
+  const delta = e.deltaY < 0 ? 6 : -6;
+  inpState.brushSize = Math.max(8, Math.min(180, inpState.brushSize + delta));
+  $('#inpBrushSize').value = inpState.brushSize;
+  $('#inpBrushVal').textContent = inpState.brushSize + 'px';
+}, {passive:false});
+
+function getMaskCoords(e){
+  const mc = $('#inpMaskCanvas');
+  const rect = mc.getBoundingClientRect();
+  return [
+    (e.clientX - rect.left) * (mc.width / rect.width),
+    (e.clientY - rect.top) * (mc.height / rect.height)
+  ];
+}
+function strokeMask(x0, y0, x1, y1){
+  const mc = $('#inpMaskCanvas');
+  const ctx = mc.getContext('2d');
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  // 按原图尺寸自适应缩放笔刷，保证在 2K 大图上手感一致
+  const scaleFactor = Math.max(1, Math.max(inpState.natW, inpState.natH) / 1024);
+  ctx.lineWidth = inpState.brushSize * scaleFactor;
+  if(inpState.mode === 'erase'){
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.strokeStyle = 'rgba(0,0,0,1)';
+  } else {
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.strokeStyle = '#ff2e7e';
+  }
+  ctx.beginPath();
+  ctx.moveTo(x0, y0);
+  ctx.lineTo(x1, y1);
+  ctx.stroke();
+  ctx.restore();
+}
+$('#inpMaskCanvas').addEventListener('pointerdown', e=>{
+  if(!inpState.natW) return;
+  const mc = $('#inpMaskCanvas');
+  mc.setPointerCapture(e.pointerId);
+  inpState.undoStack.push(mc.getContext('2d').getImageData(0, 0, mc.width, mc.height));
+  if(inpState.undoStack.length > 15) inpState.undoStack.shift();
+  inpState.drawing = true;
+  const [x, y] = getMaskCoords(e);
+  inpState.lastX = x; inpState.lastY = y;
+  strokeMask(x, y, x + 0.01, y + 0.01);
+});
+$('#inpMaskCanvas').addEventListener('pointermove', e=>{
+  if(!inpState.drawing) return;
+  const [x, y] = getMaskCoords(e);
+  strokeMask(inpState.lastX, inpState.lastY, x, y);
+  inpState.lastX = x; inpState.lastY = y;
+});
+['pointerup','pointercancel'].forEach(ev=>{
+  $('#inpMaskCanvas').addEventListener(ev, ()=>{ inpState.drawing = false; });
+});
+$('#inpUndo').onclick = ()=>{
+  if(!inpState.undoStack.length) return;
+  const imgData = inpState.undoStack.pop();
+  $('#inpMaskCanvas').getContext('2d').putImageData(imgData, 0, 0);
+};
+$('#inpClear').onclick = ()=>{
+  if(!inpState.natW) return;
+  const mc = $('#inpMaskCanvas');
+  inpState.undoStack.push(mc.getContext('2d').getImageData(0, 0, mc.width, mc.height));
+  mc.getContext('2d').clearRect(0, 0, mc.width, mc.height);
+};
+document.querySelectorAll('.inp-qt').forEach(b=>{
+  b.onclick = ()=>{
+    const cur = $('#inpPrompt').value.trim();
+    const t = b.dataset.t;
+    $('#inpPrompt').value = cur ? (cur.replace(/,\s*$/,'') + ', ' + t) : t;
+  };
+});
+$('#inpEngine').onchange = e=>{
+  if(e.target.value === 'lanpaint' && +$('#inpDenoise').value < 0.78){
+    $('#inpDenoise').value = '0.84';
+  }
+};
+
+$('#inpSubmit').onclick = async()=>{
+  if(!inpState.natW){ toast('请先载入需要局部重绘的图片'); return; }
+  const maskDataUrl = $('#inpMaskCanvas').toDataURL('image/png');
+  const inherit = $('#inpInheritMain').checked;
+  const localPos = $('#inpPrompt').value.trim();
+  const mainPos = $('#positive').value.trim();
+  let finalPos = localPos;
+  if(inherit && mainPos){
+    finalPos = localPos ? (localPos + ', ' + mainPos) : (mainPos + ', detailed hand, five slender fingers, natural finger joints');
+  } else if(!finalPos){
+    finalPos = '1girl, detailed hand, five slender fingers, natural finger joints, clean fingernails';
+  }
+  const finalNeg = [$('#inpNeg').value.trim(), inherit ? $('#negative').value.trim() : ''].filter(Boolean).join(', ');
+  const btn = $('#inpSubmit');
+  btn.disabled = true;
+  $('#inpStatus').innerHTML = '<span class="spinner"></span> 正在切分蒙版并提交局部重绘…';
+  try{
+    const payload = {
+      image: inpState.imageDataUrl,
+      image_url: inpState.imageUrl,
+      mask: maskDataUrl,
+      engine: $('#inpEngine').value,
+      model: $('#model').value,
+      weight_dtype: $('#precision') ? $('#precision').value : 'fp8_e4m3fn',
+      loras: inherit ? state.active.map(a=>({file:a.file, weight:a.weight})) : [],
+      positive: finalPos,
+      negative: finalNeg,
+      denoise: +$('#inpDenoise').value || 0.72,
+      steps: +$('#inpSteps').value || 22,
+      cfg: +$('#cfg').value || 4.3,
+      sampler: $('#sampler').value || 'euler',
+      seed: +$('#seed').value || 0,
+      context_extend: +$('#inpExtend').value || 2.0,
+      blend_pixels: +$('#inpBlend').value || 32,
+      prefix: 'Inpaint_Refined'
+    };
+    const r = await api('/api/inpaint', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(payload)
+    });
+    if(!r.ok){
+      toast('局部重绘提交失败: ' + (r.error||''));
+      $('#inpStatus').textContent = '提交失败: ' + (r.error||'');
+      btn.disabled = false;
+      return;
+    }
+    closeInpaintModal();
+    showProgress(0, `✂️ 局部高清重绘中（共 ${r.regions||1} 处独立 1024 区域）…`, true);
+    poll(r.prompt_id);
+    toast(`已提交局部重绘（${r.regions||1} 处 1024 原生重绘区）✨`);
+  }catch(err){
+    toast('请求出错: ' + err.message);
+    $('#inpStatus').textContent = '出错: ' + err.message;
+  }finally{
+    btn.disabled = false;
+  }
 };
 
 /* ---------- WD14 拖图反推弹窗 ---------- */
@@ -3145,6 +3580,9 @@ function connectComfyWS(){
             const s = String(nid);
             if(s === '30') progState.stage = '初绘采样';
             else if(s === '36') progState.stage = '二段精绘';
+            else if(+s >= 100 && (+s % 10 === 5)) progState.stage = `✂️ 局部重绘 #${Math.floor((+s - 100)/10)+1}`;
+            else if(s === '81') progState.stage = '✨ 自动修脸';
+            else if(s === '83') progState.stage = '🖐️ 自动修手';
             else if(s === '40'){ progState.stage = '解码'; showProgress(96, 'VAE 解码中…', true); }
             else if(s === '50'){ showProgress(99, '保存图像中…', false); }
             else if(['1','2','3'].includes(s) || (+s >= 10 && +s < 20)){

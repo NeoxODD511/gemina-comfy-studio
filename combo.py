@@ -272,10 +272,17 @@ def make_combo(max_level=0, work="", use_pose=True, use_scene=True, seed=None, l
             cand = [p for p in poses if p.get("thumb")]
             pose = pick(cand) or pick(poses)
 
-    # 5. 画风（白名单仅保留纯美学分组：风格/镜头/色彩/效果/视角，彻底杜绝鱿鱼男孩/舰娘/人数破坏词）
+    # 5. 画风（白名单仅保留纯美学分组；若姿势已含躺卧/俯视/仰视角度，自动过滤冲突的视角词如站立仰拍）
     VALID_STYLE_GROUPS = {"风格", "镜头", "色彩", "效果", "视角"}
+    pose_tags_low = str((pose or {}).get("tags") or "").lower()
+    pose_has_angle_or_lying = any(k in pose_tags_low for k in ("lying", "on side", "on stomach", "on back", "from above", "from below", "all fours"))
     style_hint = None
-    styles = [st for st in (A["styles"] or []) if st.get("group") in VALID_STYLE_GROUPS and st.get("tags")]
+    styles = [
+        st for st in (A["styles"] or [])
+        if st.get("group") in VALID_STYLE_GROUPS
+        and st.get("tags")
+        and not (pose_has_angle_or_lying and st.get("group") in ("镜头", "视角"))
+    ]
     if "style_hint" not in disabled:
         if "style_hint" in locked and locked["style_hint"]:
             ls = locked["style_hint"]

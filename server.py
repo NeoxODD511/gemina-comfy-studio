@@ -503,17 +503,54 @@ def build_prompt_payload(req):
         negative = _append_tags(negative, "futanari, penis")
     base_model_ref = model_ref
 
-    # 姿势图 LLLite 线稿控图（支持单人 & 双人姿势图）
+    # 姿势图 LLLite 线稿控图（等比留白填充不裁断手脚 + 自动补齐姿势英文标签）
     pose_ctrl = req.get("pose_ctrl") or {}
     if isinstance(pose_ctrl, dict) and pose_ctrl.get("enabled") and pose_ctrl.get("pose_id"):
+        pid_str = str(pose_ctrl["pose_id"])
         w_px = int(req.get("width", 832))
         h_px = int(req.get("height", 1216))
         p_str = float(pose_ctrl.get("strength", 0.85))
         p_end = float(pose_ctrl.get("end_percent", 0.85))
-        g["60"] = {"class_type": "PoseGallery", "inputs": {"pose_id": str(pose_ctrl["pose_id"]), "language": "zh"}}
-        g["61"] = {"class_type": "AnimeLineArtPreprocessor", "inputs": {"image": ["60", 0], "resolution": 1024}}
-        g["62"] = {"class_type": "ImageScale", "inputs": {
-            "image": ["61", 0], "upscale_method": "lanczos", "width": w_px, "height": h_px, "crop": "center"}}
+        # 若用户未手动写该姿势英文词，自动从词库补入（解决仅靠线稿被服装词覆盖的问题）
+        try:
+            p_item = next((x for x in _load_cat("poses") if str(x.get("id")) == pid_str), None)
+            if p_item and p_item.get("tags"):
+                positive = _append_tags(positive, p_item["tags"])
+        except Exception:
+            pass
+        # 优先把原姿势图按目标画布宽高做「等比缩放 + 纯白居中留白」，彻底解决横躺姿势在竖图里被 crop="center" 腰斩手脚的 Bug
+        padded_pose_name = None
+        try:
+            from PIL import Image as _PILImage
+            raw_pose_png = os.path.join(COMFY_UI_DIR, "custom_nodes", "comfyui-pose-gallery", "library", "img", f"{pid_str}.png")
+            if os.path.isfile(raw_pose_png):
+                input_dir = os.path.join(COMFY_UI_DIR, "input")
+                os.makedirs(input_dir, exist_ok=True)
+                padded_pose_name = f"_pose_pad_{pid_str}_{w_px}x{h_px}.png"
+                padded_pose_dst = os.path.join(input_dir, padded_pose_name)
+                if not os.path.isfile(padded_pose_dst):
+                    with _PILImage.open(raw_pose_png) as pim:
+                        pim = pim.convert("RGB")
+                        pw, ph = pim.size
+                        scale_fit = min(w_px / max(1, pw), h_px / max(1, ph))
+                        nw, nh = max(1, int(round(pw * scale_fit))), max(1, int(round(ph * scale_fit)))
+                        resized = pim.resize((nw, nh), _PILImage.LANCZOS)
+                        canvas_p = _PILImage.new("RGB", (w_px, h_px), (255, 255, 255))
+                        canvas_p.paste(resized, ((w_px - nw) // 2, (h_px - nh) // 2))
+                        canvas_p.save(padded_pose_dst)
+        except Exception:
+            padded_pose_name = None
+
+        if padded_pose_name:
+            g["60"] = {"class_type": "LoadImage", "inputs": {"image": padded_pose_name}}
+            g["61"] = {"class_type": "AnimeLineArtPreprocessor", "inputs": {"image": ["60", 0], "resolution": max(w_px, h_px)}}
+            g["62"] = {"class_type": "ImageScale", "inputs": {
+                "image": ["61", 0], "upscale_method": "lanczos", "width": w_px, "height": h_px, "crop": "disabled"}}
+        else:
+            g["60"] = {"class_type": "PoseGallery", "inputs": {"pose_id": pid_str, "language": "zh"}}
+            g["61"] = {"class_type": "AnimeLineArtPreprocessor", "inputs": {"image": ["60", 0], "resolution": 1024}}
+            g["62"] = {"class_type": "ImageScale", "inputs": {
+                "image": ["61", 0], "upscale_method": "lanczos", "width": w_px, "height": h_px, "crop": "center"}}
         g["63"] = {"class_type": "ModelPatchLoader", "inputs": {"name": "ab1_lineart.safetensors"}}
         g["64"] = {"class_type": "AnimaLLLiteApply", "inputs": {
             "model": model_ref, "model_patch": ["63", 0], "image": ["62", 0],
@@ -602,9 +639,44 @@ def build_prompt_payload(req):
     g["40"] = {"class_type": "VAEDecode", "inputs": {"samples": latent_out, "vae": ["3", 0]}}
     img_out = ["40", 0]
 
-    # 自动修脸（ComfyUI-Impact-Pack FaceDetailer + face_yolov8m.pt，全身/双人防糊脸神器）
+    # AI 动漫超分放大（在修脸/修手之前将 832×1216 无损锐化至 1.75× 2K 画布，彻底避免修完脸缩回小图变糊）
+    sr = req.get("sr_upscale") or {}
+    if isinstance(sr, dict) and sr.get("enabled"):
+        sr_scale = float(sr.get("scale", 1.75))
+        sr_model = sr.get("model_name", "RealESRGAN_x4plus_anime_6B.pth")
+        g["41"] = {"class_type": "UpscaleModelLoader", "inputs": {"model_name": sr_model}}
+        g["42"] = {"class_type": "ImageUpscaleWithModel", "inputs": {"upscale_model": ["41", 0], "image": img_out}}
+        if abs(sr_scale - 4.0) > 1e-3:
+            g["43"] = {"class_type": "ImageScaleBy", "inputs": {
+                "image": ["42", 0],
+                "upscale_method": "lanczos",
+                "scale_by": round(sr_scale / 4.0, 4),
+            }}
+            img_out = ["43", 0]
+        else:
+            img_out = ["42", 0]
+
+    # 剥离全身/劈叉姿态词的辅助函数，让局部裁剪框专注刻画五官或手指
+    def _strip_fullbody_tags(txt):
+        drop = {
+            "full body", "standing split", "i-balance", "standing on one leg",
+            "one leg up", "leg lift", "holding own ankle", "outstretched arm",
+            "splits", "wide hips", "narrow waist", "voluptuous thighs",
+            "zettai ryouiki", "skindentation", "white high heels", "dark blue high heels", "high heels",
+        }
+        kept = [t.strip() for t in (txt or "").split(",") if t.strip() and t.strip().casefold() not in drop]
+        return ", ".join(kept)
+
+    # 自动修脸（ComfyUI-Impact-Pack FaceDetailer + face_yolov8m.pt，适配 Anima Flow 1024 原生裁剪）
     fd = req.get("face_detailer") or {}
     if isinstance(fd, dict) and fd.get("enabled"):
+        face_pos = _append_tags(
+            _strip_fullbody_tags(positive),
+            "close-up, portrait, face focus, detailed face, detailed eyes, sparkling eyes, crisp eyelashes, refined iris",
+        )
+        face_neg = _append_tags(negative, "blurry face, blurry eyes, asymmetric eyes, cross-eyed, deformed iris, bad face, lowres face")
+        g["86"] = {"class_type": "CLIPTextEncode", "inputs": {"text": face_pos, "clip": clip_ref}}
+        g["87"] = {"class_type": "CLIPTextEncode", "inputs": {"text": face_neg, "clip": clip_ref}}
         g["80"] = {
             "class_type": "UltralyticsDetectorProvider",
             "inputs": {"model_name": fd.get("model_name", "bbox/face_yolov8m.pt")},
@@ -616,23 +688,23 @@ def build_prompt_payload(req):
                 "model": base_model_ref,
                 "clip": clip_ref,
                 "vae": ["3", 0],
-                "guide_size": 512,
-                "guide_size_for": True,
+                "guide_size": float(fd.get("guide_size", 1024)),
+                "guide_size_for": False,
                 "max_size": 1024,
-                "seed": seed_val,
-                "steps": int(fd.get("steps", 14)),
-                "cfg": float(req.get("cfg", 4.0)),
+                "seed": seed_val + 11,
+                "steps": int(fd.get("steps", 18)),
+                "cfg": float(fd.get("cfg", req.get("cfg", 4.3))),
                 "sampler_name": req.get("sampler", "euler"),
                 "scheduler": req.get("scheduler", "simple"),
-                "positive": ["20", 0],
-                "negative": ["21", 0],
-                "denoise": float(fd.get("denoise", 0.4)),
-                "feather": 5,
+                "positive": ["86", 0],
+                "negative": ["87", 0],
+                "denoise": float(fd.get("denoise", 0.48)),
+                "feather": int(fd.get("feather", 14)),
                 "noise_mask": True,
                 "force_inpaint": True,
-                "bbox_threshold": 0.5,
+                "bbox_threshold": float(fd.get("bbox_threshold", 0.4)),
                 "bbox_dilation": 10,
-                "bbox_crop_factor": 3.0,
+                "bbox_crop_factor": 1.9,
                 "sam_detection_hint": "center-1",
                 "sam_dilation": 0,
                 "sam_threshold": 0.93,
@@ -647,11 +719,17 @@ def build_prompt_payload(req):
         }
         img_out = ["81", 0]
 
-    # 自动修手（复用 Impact-Pack FaceDetailer + hand_yolov8s.pt，专治 6 指 / 4 指 / 崩手）
+    # 自动修手（复用 Impact-Pack FaceDetailer + hand_yolov8s.pt，适配二次元低阈值检出与 Flow 高重绘重塑五指）
     hd = req.get("hand_detailer") or {}
     if isinstance(hd, dict) and hd.get("enabled"):
-        hand_pos = _append_tags(positive, "detailed hands, five fingers, natural hands")
-        hand_neg = _append_tags(negative, "extra fingers, fewer fingers, missing fingers, fused fingers, mutated hands, bad hands, malformed hands")
+        hand_pos = _append_tags(
+            _strip_fullbody_tags(positive),
+            "hand focus, detailed hands, five fingers, slender fingers, natural finger joints, clean fingernails",
+        )
+        hand_neg = _append_tags(
+            negative,
+            "extra fingers, fewer fingers, four fingers, three fingers, six fingers, missing fingers, fused fingers, claw hand, mutated hands, bad hands, malformed hands",
+        )
         g["84"] = {"class_type": "CLIPTextEncode", "inputs": {"text": hand_pos, "clip": clip_ref}}
         g["85"] = {"class_type": "CLIPTextEncode", "inputs": {"text": hand_neg, "clip": clip_ref}}
         g["82"] = {
@@ -665,23 +743,23 @@ def build_prompt_payload(req):
                 "model": base_model_ref,
                 "clip": clip_ref,
                 "vae": ["3", 0],
-                "guide_size": 512,
-                "guide_size_for": True,
+                "guide_size": float(hd.get("guide_size", 960)),
+                "guide_size_for": False,
                 "max_size": 1024,
-                "seed": seed_val,
-                "steps": int(hd.get("steps", 14)),
-                "cfg": float(req.get("cfg", 4.0)),
+                "seed": seed_val + 23,
+                "steps": int(hd.get("steps", 18)),
+                "cfg": float(hd.get("cfg", req.get("cfg", 4.3))),
                 "sampler_name": req.get("sampler", "euler"),
                 "scheduler": req.get("scheduler", "simple"),
                 "positive": ["84", 0],
                 "negative": ["85", 0],
-                "denoise": float(hd.get("denoise", 0.35)),
-                "feather": 5,
+                "denoise": float(hd.get("denoise", 0.52)),
+                "feather": int(hd.get("feather", 14)),
                 "noise_mask": True,
                 "force_inpaint": True,
-                "bbox_threshold": 0.4,
-                "bbox_dilation": 16,
-                "bbox_crop_factor": 2.5,
+                "bbox_threshold": float(hd.get("bbox_threshold", 0.45)),
+                "bbox_dilation": 20,
+                "bbox_crop_factor": 2.6,
                 "sam_detection_hint": "center-1",
                 "sam_dilation": 0,
                 "sam_threshold": 0.93,
@@ -1027,6 +1105,19 @@ class Handler(__import__("http.server", fromlist=["BaseHTTPRequestHandler"]).Bas
             except Exception as e:
                 return json_resp(self, {"ok": False, "error": str(e)}, 500)
 
+        if path == "/api/inpaint":
+            try:
+                g, region_cnt = build_inpaint_payload(body)
+                r = comfy_post("/prompt", {"prompt": g, "client_id": "comfy-frontend"}, timeout=45)
+                return json_resp(self, {
+                    "ok": True,
+                    "prompt_id": r.get("prompt_id"),
+                    "number": r.get("number"),
+                    "regions": region_cnt,
+                })
+            except Exception as e:
+                return json_resp(self, {"ok": False, "error": str(e)}, 500)
+
         if path == "/api/tagger":
             try:
                 res = run_wd14_tagger(body)
@@ -1046,6 +1137,313 @@ class Handler(__import__("http.server", fromlist=["BaseHTTPRequestHandler"]).Bas
                 return json_resp(self, {"ok": False, "error": str(e)}, 500)
 
         return json_resp(self, {"error": "not found"}, 404)
+
+
+def _decode_input_image(body):
+    import base64, io as _io
+    from PIL import Image
+    img_b64 = (body.get("image") or "").strip()
+    img_url = (body.get("image_url") or "").strip()
+    if img_b64:
+        if "," in img_b64:
+            img_b64 = img_b64.split(",", 1)[1]
+        raw = base64.b64decode(img_b64)
+        return Image.open(_io.BytesIO(raw)).convert("RGB")
+    if img_url:
+        p = urllib.parse.urlparse(img_url)
+        qs = urllib.parse.parse_qs(p.query or "")
+        fn = (qs.get("filename") or [""])[0]
+        sub = (qs.get("subfolder") or [""])[0]
+        typ = (qs.get("type") or ["output"])[0]
+        if fn:
+            view_url = COMFY.rstrip("/") + "/view?" + urllib.parse.urlencode({"filename": fn, "subfolder": sub, "type": typ})
+            with urllib.request.urlopen(view_url, timeout=20) as r:
+                return Image.open(_io.BytesIO(r.read())).convert("RGB")
+    raise ValueError("未收到待重绘的原图数据")
+
+
+def _split_mask_regions(mask_arr, merge_gap=220, max_regions=4):
+    """将互不相连且距离较远的多处涂抹拆分为独立局部蒙版，使两只远离的手各自享受 1024×1024 满分辨率重绘"""
+    import numpy as np
+    try:
+        from scipy.ndimage import label
+        labeled, num = label(mask_arr > 0)
+    except Exception:
+        return [mask_arr]
+    if num <= 1:
+        return [mask_arr]
+    boxes = []
+    for cid in range(1, num + 1):
+        ys, xs = np.where(labeled == cid)
+        if ys.size == 0:
+            continue
+        boxes.append([[int(xs.min()), int(ys.min()), int(xs.max()), int(ys.max())], [cid]])
+    # 合并距离小于 merge_gap 像素的相邻笔触（例如同一只手的几根手指涂抹）
+    merged = True
+    while merged and len(boxes) > 1:
+        merged = False
+        for i in range(len(boxes)):
+            for j in range(i + 1, len(boxes)):
+                b1, b2 = boxes[i][0], boxes[j][0]
+                dx = max(0, max(b1[0] - b2[2], b2[0] - b1[2]))
+                dy = max(0, max(b1[1] - b2[3], b2[1] - b1[3]))
+                if max(dx, dy) <= merge_gap:
+                    nb = [min(b1[0], b2[0]), min(b1[1], b2[1]), max(b1[2], b2[2]), max(b1[3], b2[3])]
+                    boxes[i] = [nb, boxes[i][1] + boxes[j][1]]
+                    boxes.pop(j)
+                    merged = True
+                    break
+            if merged:
+                break
+    # 若超过 max_regions，把面积最小的并入最近区域
+    boxes.sort(key=lambda item: -((item[0][2] - item[0][0] + 1) * (item[0][3] - item[0][1] + 1)))
+    while len(boxes) > max_regions:
+        last = boxes.pop()
+        boxes[-1][1].extend(last[1])
+    out = []
+    for _, cids in boxes:
+        sub = np.isin(labeled, cids).astype(np.uint8) * 255
+        out.append(sub)
+    return out
+
+
+def build_inpaint_payload(req):
+    """构建基于 ComfyUI-Inpaint-CropAndStitch + (DifferentialDiffusion | LanPaint) 的无损局部重绘工作流"""
+    import base64, io as _io
+    import numpy as np
+    from PIL import Image
+
+    src_im = _decode_input_image(req)
+    msk_b64 = (req.get("mask") or "").strip()
+    if "," in msk_b64:
+        msk_b64 = msk_b64.split(",", 1)[1]
+    if not msk_b64:
+        raise ValueError("请先在画布上用画笔涂抹需要重绘的区域")
+    msk_raw = base64.b64decode(msk_b64)
+    msk_im = Image.open(_io.BytesIO(msk_raw)).convert("RGBA")
+    if msk_im.size != src_im.size:
+        msk_im = msk_im.resize(src_im.size, Image.BILINEAR)
+    msk_arr = np.asarray(msk_im)
+    # 兼容透明画布涂抹（Alpha>16）或黑白蒙版（R>32 且背景全黑）
+    alpha_ch = msk_arr[:, :, 3]
+    if int(alpha_ch.min()) < 10 and int(alpha_ch.max()) > 16:
+        bin_mask = (alpha_ch > 16).astype(np.uint8) * 255
+    else:
+        bin_mask = (msk_arr[:, :, 0] > 32).astype(np.uint8) * 255
+    if int(bin_mask.max()) == 0:
+        raise ValueError("未检测到有效涂抹笔触，请先涂抹需要重绘的局部区域")
+
+    input_dir = os.path.join(COMFY_UI_DIR, "input")
+    os.makedirs(input_dir, exist_ok=True)
+    ts_tag = f"{int(time.time() * 1000)}_{os.getpid()}"
+    denoise = float(req.get("denoise", 0.68))
+
+    # 当重绘幅度较高 (>=0.78，如擦除多余手指或彻底重画手势) 时，先用周围像素平滑预填充蒙版内部，彻底消除旧轮廓残影
+    if denoise >= 0.78 and req.get("preheal", True):
+        try:
+            from scipy.ndimage import gaussian_filter, binary_dilation
+            arr = np.asarray(src_im, dtype=np.float32).copy()
+            m_bool = binary_dilation(bin_mask > 0, iterations=3)
+            # 多尺度边界向内扩散填充，擦除蒙版内原本的高反差错误边缘
+            inv = (~m_bool).astype(np.float32)
+            pre = arr * inv[:, :, None]
+            for sig in (28.0, 14.0, 7.0):
+                num = gaussian_filter(pre, sigma=(sig, sig, 0))
+                den = np.maximum(gaussian_filter(inv, sigma=sig), 1e-4)[:, :, None]
+                filled = num / den
+                arr[m_bool] = filled[m_bool]
+                pre = arr.copy()
+                inv = np.ones_like(inv)
+            src_im = Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), mode="RGB")
+        except Exception:
+            pass
+
+    src_name = f"_gemina_inp_src_{ts_tag}.png"
+    src_im.save(os.path.join(input_dir, src_name))
+
+    region_masks = _split_mask_regions(bin_mask, merge_gap=int(req.get("merge_gap", 220)), max_regions=4)
+    mask_names = []
+    for idx, rm in enumerate(region_masks):
+        mn = f"_gemina_inp_msk_{ts_tag}_{idx}.png"
+        Image.fromarray(rm, mode="L").convert("RGB").save(os.path.join(input_dir, mn))
+        mask_names.append(mn)
+
+    model = req.get("model") or r"anima\anima_aestheticV11.safetensors"
+    clip_name = req.get("clip_name", r"anima\qwen_3_06b_base.safetensors")
+    vae_name = req.get("vae_name", r"anima\qwen_image_vae.safetensors")
+    g = {
+        "1": {"class_type": "UNETLoader", "inputs": {"unet_name": model, "weight_dtype": req.get("weight_dtype", "fp8_e4m3fn")}},
+        "2": {"class_type": "CLIPLoader", "inputs": {"clip_name": clip_name, "type": "stable_diffusion", "device": "default"}},
+        "3": {"class_type": "VAELoader", "inputs": {"vae_name": vae_name}},
+        "5": {"class_type": "LoadImage", "inputs": {"image": src_name}},
+    }
+
+    is_anima_29b = bool(model and ("anima" in model.lower()) and re.search(r"2\.?9b", model, re.I))
+    loras = req.get("loras") or []
+    model_ref = ["1", 0]
+    clip_ref = ["2", 0]
+    nid = 10
+    extra_lora_triggers = []
+    _idx_by_file = {}
+    try:
+        _ip = os.path.join(DATA, "lora-index.json")
+        if os.path.isfile(_ip):
+            with open(_ip, encoding="utf-8") as _f:
+                for _it in (json.load(_f).get("items") or []):
+                    _idx_by_file[_it["file"].replace("/", "\\").lower()] = _it
+    except Exception:
+        pass
+
+    for l in loras:
+        f = l.get("file")
+        w = float(l.get("weight", 0.7))
+        if not f:
+            continue
+        node = str(nid)
+        f_norm = f.replace("/", "\\")
+        meta = _idx_by_file.get(f_norm.lower()) or {}
+        if meta.get("explicit_trigger") and meta.get("trigger"):
+            extra_lora_triggers.append(meta["trigger"])
+        if is_anima_29b:
+            is_style = ("\\style\\" in f_norm.lower())
+            g[node] = {
+                "class_type": "Anima29LegacyLoRALoaderSharp",
+                "inputs": {
+                    "model": model_ref, "lora_name": f, "strength_model": w,
+                    "inserted_strength": 0.20 if is_style else 0.18,
+                    "inserted_mode": "sharp_blend" if is_style else "copy_prev",
+                    "inserted_scope": "attn_and_mlp" if is_style else "attn_only",
+                },
+            }
+            model_ref = [node, 0]
+        else:
+            g[node] = {
+                "class_type": "LoraLoader",
+                "inputs": {"lora_name": f, "strength_model": w, "strength_clip": w, "model": model_ref, "clip": clip_ref},
+            }
+            model_ref = [node, 0]
+            clip_ref = [node, 1]
+        nid += 1
+
+    user_pos = (req.get("positive") or "").strip()
+    for trig in extra_lora_triggers:
+        user_pos = _append_tags(user_pos, trig)
+    positive = _append_tags(user_pos, DEFAULT_POSITIVE)
+    negative = _append_tags(req.get("negative", ""), DEFAULT_NEGATIVE)
+    _pos_low = positive.lower()
+    if not any(k in _pos_low for k in ("1boy", "boys", "male", "hetero", "futanari", "futa", "penis", "dildo", "trap")):
+        negative = _append_tags(negative, "futanari, penis")
+
+    g["20"] = {"class_type": "CLIPTextEncode", "inputs": {"text": positive, "clip": clip_ref}}
+    g["21"] = {"class_type": "CLIPTextEncode", "inputs": {"text": negative, "clip": clip_ref}}
+
+    engine = (req.get("engine") or "diff").strip().lower()
+    seed_val = int(req.get("seed", 0)) or int(time.time() * 1000) % 2147483647
+    steps = int(req.get("steps", 22))
+    cfg = float(req.get("cfg", 4.3))
+    sampler = req.get("sampler", "euler")
+    denoise = float(req.get("denoise", 0.68))
+    ctx_ext = float(req.get("context_extend", 2.0))
+    expand_px = int(req.get("expand_pixels", 10))
+    blend_px = int(req.get("blend_pixels", 32))
+
+    if engine != "lanpaint":
+        g["29"] = {"class_type": "DifferentialDiffusion", "inputs": {"model": model_ref}}
+        diff_model_ref = ["29", 0]
+    else:
+        diff_model_ref = model_ref
+
+    cur_img = ["5", 0]
+    for i, mn in enumerate(mask_names):
+        base_id = 100 + i * 10
+        n_lm = str(base_id)
+        n_i2m = str(base_id + 1)
+        n_crop = str(base_id + 2)
+        n_enc = str(base_id + 3)
+        n_slnm = str(base_id + 4)
+        n_smp = str(base_id + 5)
+        n_dec = str(base_id + 6)
+        n_sti = str(base_id + 7)
+
+        g[n_lm] = {"class_type": "LoadImage", "inputs": {"image": mn}}
+        g[n_i2m] = {"class_type": "ImageToMask", "inputs": {"image": [n_lm, 0], "channel": "red"}}
+        g[n_crop] = {
+            "class_type": "InpaintCropImproved",
+            "inputs": {
+                "image": cur_img,
+                "mask": [n_i2m, 0],
+                "downscale_algorithm": "bilinear",
+                "upscale_algorithm": "bicubic",
+                "preresize": False,
+                "preresize_mode": "ensure minimum resolution",
+                "preresize_min_width": 1024,
+                "preresize_min_height": 1024,
+                "preresize_max_width": 16384,
+                "preresize_max_height": 16384,
+                "mask_fill_holes": True,
+                "mask_expand_pixels": expand_px,
+                "mask_invert": False,
+                "mask_blend_pixels": blend_px,
+                "mask_hipass_filter": 0.1,
+                "extend_for_outpainting": False,
+                "extend_up_factor": 1.0,
+                "extend_down_factor": 1.0,
+                "extend_left_factor": 1.0,
+                "extend_right_factor": 1.0,
+                "context_from_mask_extend_factor": ctx_ext,
+                "output_resize_to_target_size": True,
+                "output_target_width": 1024,
+                "output_target_height": 1024,
+                "output_padding": "32",
+                "device_mode": "cpu (compatible)",
+            },
+        }
+        g[n_enc] = {"class_type": "VAEEncode", "inputs": {"pixels": [n_crop, 1], "vae": ["3", 0]}}
+        g[n_slnm] = {"class_type": "SetLatentNoiseMask", "inputs": {"samples": [n_enc, 0], "mask": [n_crop, 2]}}
+
+        if engine == "lanpaint":
+            g[n_smp] = {
+                "class_type": "LanPaint_KSampler",
+                "inputs": {
+                    "model": model_ref,
+                    "seed": seed_val + i * 37,
+                    "steps": steps,
+                    "cfg": cfg,
+                    "sampler_name": sampler,
+                    "scheduler": "simple",
+                    "positive": ["20", 0],
+                    "negative": ["21", 0],
+                    "latent_image": [n_slnm, 0],
+                    "denoise": denoise,
+                    "LanPaint_NumSteps": int(req.get("lanpaint_steps", 4)),
+                    "LanPaint_PromptMode": req.get("lanpaint_mode", "Prompt First"),
+                    "LanPaint_Info": "LanPaint KSampler.",
+                    "Inpainting_mode": "🖼️ Image Inpainting",
+                },
+            }
+        else:
+            g[n_smp] = {
+                "class_type": "KSampler",
+                "inputs": {
+                    "model": diff_model_ref,
+                    "seed": seed_val + i * 37,
+                    "steps": steps,
+                    "cfg": cfg,
+                    "sampler_name": sampler,
+                    "scheduler": "simple",
+                    "denoise": denoise,
+                    "positive": ["20", 0],
+                    "negative": ["21", 0],
+                    "latent_image": [n_slnm, 0],
+                },
+            }
+
+        g[n_dec] = {"class_type": "VAEDecode", "inputs": {"samples": [n_smp, 0], "vae": ["3", 0]}}
+        g[n_sti] = {"class_type": "InpaintStitchImproved", "inputs": {"stitcher": [n_crop, 0], "inpainted_image": [n_dec, 0]}}
+        cur_img = [n_sti, 0]
+
+    g["50"] = {"class_type": "SaveImage", "inputs": {"filename_prefix": req.get("prefix") or "Inpaint_Refined", "images": cur_img}}
+    return g, len(mask_names)
 
 
 _WD14_CACHE = {"sess": None, "tags": None, "input_name": None, "size": 448}
